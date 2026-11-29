@@ -761,7 +761,7 @@ addon.RareScannerNpcToMounts = {
   [213665] = { mounts={2023}, name="Rare #213665", quests={}, coords={{m=213665,x=44.4,y=35.1}} },
   [216046] = { mounts={2222}, name="Tka'ktath", quests={82289}, coords={{m=2255,x=62.8,y=66.4}} },
   [219281] = { mounts={2176}, name="Alunira", quests={82196}, coords={{m=2248,x=23.2,y=58.9}} },
-  [220285] = { mounts={2205}, name="Lurker of the Deeps", quests={81633}, coords={{m=2214,x=52.7,y=76.7}} },
+  [220285] = { mounts={2205}, name="Lurker of the Deeps", quests={81633}, coords={{m=2214,x=47.7,y=76.7}} },
   [226646] = { mounts={473}, name="Sha of Anger", quests={84282}, coords={{m=71,x=33.7,y=55.7}} },
   [227257] = { mounts={286,287}, name="Archavon the Stone Watcher", quests={84256}, coords={{m=71,x=46.0,y=29.0}} },
   [231310] = { mounts={2293}, name="Darkfuse Precipitant", quests={90492}, coords={{m=2346,x=40.5,y=91.6}} },

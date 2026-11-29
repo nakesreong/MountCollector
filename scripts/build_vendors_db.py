@@ -211,7 +211,7 @@ VENDOR_COORDS = {
     "sir finley mrrgglton": (2339, 47.6, 43.6),
     "torie": (2339, 34.3, 69.5),
     "cendvin": (2248, 74.4, 45.2),
-    "waxmonger squick": (2214, 47.4, 32.8),
+    "waxmonger squick": (2214, 42.8, 32.8),
     "auralia steelstrike": (2215, 41.2, 53.0),
     "lars bronsmaelt": (2215, 28.4, 56.2),
     "lady vinazian": (2255, 56.6, 41.2),
