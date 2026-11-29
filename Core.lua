@@ -27,6 +27,7 @@ addon.DropInfoByMount = {}
 addon.MountQuestsByMountID = {}
 addon.MountDungeonsByMountID = {}
 addon.MountGloryByMountID = {}
+addon.MountVendorsByMountID = {}
 addon.MountsByNpc = {}
 addon.MountsByMap = {}
 addon.RecentAttemptLock = {}
@@ -166,6 +167,7 @@ function addon:InitDB()
         showWorldMapPins = true,
         showNpcTooltip = true,
         announceAttempts = true,
+        altInactiveDays = 30,
     }
     for k, v in pairs(defaults) do
         if db.settings[k] == nil then
@@ -413,6 +415,8 @@ function addon:BuildMountIndex()
     wipe(self.DropInfoByMount)
     wipe(self.MountQuestsByMountID)
     wipe(self.MountDungeonsByMountID)
+    wipe(self.MountGloryByMountID)
+    wipe(self.MountVendorsByMountID)
     wipe(self.MountsByNpc)
     wipe(self.MountsByMap)
     self.NpcByRareName = self.NpcByRareName or {}
@@ -767,6 +771,59 @@ function addon:BuildMountIndex()
         end
     end
 
+    -- 8. Индексируем покупаемых у торговцев маунтов из MountVendorsDB (без добавления на радар рарников карты мира)
+    if type(self.MountVendorsDB) == "table" then
+        local playerFaction = UnitFactionGroup and UnitFactionGroup("player") or nil
+        for _, vEntry in ipairs(self.MountVendorsDB) do
+            local mID = (vEntry.mountID and C_MountJournal.GetMountInfoByID(vEntry.mountID) and vEntry.mountID)
+                or (vEntry.spellID and self.MountBySpell[vEntry.spellID])
+                or (vEntry.spellID and C_MountJournal.GetMountFromSpell and C_MountJournal.GetMountFromSpell(vEntry.spellID))
+                or vEntry.mountID
+            if mID and C_MountJournal.GetMountInfoByID(mID) then
+                vEntry.resolvedMountID = mID
+                self.MountVendorsByMountID[mID] = vEntry
+
+                local block = vEntry.primary
+                if vEntry.alt and playerFaction then
+                    if playerFaction == "Horde" and (vEntry.alt.side == "HORDE" or (block and block.side == "ALLIANCE")) then
+                        block = vEntry.alt
+                    elseif playerFaction == "Alliance" and (vEntry.alt.side == "ALLIANCE" or (block and block.side == "HORDE")) then
+                        block = vEntry.alt
+                    end
+                end
+
+                local info = self.DropInfoByMount[mID]
+                if not info and block then
+                    local name, spellID = self:GetMountInfoByID(mID)
+                    info = {
+                        mountID = mID,
+                        name = name,
+                        spellID = spellID or vEntry.spellID,
+                        method = "VENDOR",
+                        boss = block.vendorEN or block.vendorRU,
+                        bossRU = block.vendorRU,
+                        bossEN = block.vendorEN,
+                        npcs = {},
+                        stats = {},
+                        quests = {},
+                        maps = {},
+                        coords = {},
+                    }
+                    self.DropInfoByMount[mID] = info
+                    if block.mapID and block.mapID > 0 and block.x and block.y then
+                        AddUniqueToList(info.maps, block.mapID)
+                        table.insert(info.coords, {
+                            m = block.mapID,
+                            x = block.x,
+                            y = block.y,
+                            n = block.vendorRU or block.vendorEN or info.name,
+                        })
+                    end
+                end
+            end
+        end
+    end
+
     if self.KnownNpcNames then
         for nid, kName in pairs(self.KnownNpcNames) do
             if IsValidNpcName(kName) then
@@ -827,6 +884,8 @@ addon.UIState = addon.UIState or {
     previousTab = "ZONE",
     selectedMountID = nil,
     searchText = "",
+    filterGlorySoloOnly = false,
+    filterVendorsReadyOnly = false,
     rowPool = {},
     stepRowPool = {},
     dockStepPool = {},
@@ -937,8 +996,8 @@ addon.CreateFlatButton = CreateFlatButton
 function addon:ValidateModuleIntegrity(silentIfOk)
     local warnings = {}
     local requiredTables = {
-        "L", "MountDropsBySpell", "RareScannerMountItems", "RareScannerNpcToMounts",
-        "MountQuestsDB", "MountDungeonsDB", "MountGloryDB", "MountBySpell", "DropInfoByMount",
+        "L", "EnglishMountDB", "EnglishMapNames", "MountDropsBySpell", "RareScannerMountItems", "RareScannerNpcToMounts",
+        "MountQuestsDB", "MountDungeonsDB", "MountGloryDB", "MountVendorsDB", "MountBySpell", "DropInfoByMount",
     }
     for _, tblName in ipairs(requiredTables) do
         if type(self[tblName]) ~= "table" then
@@ -953,19 +1012,21 @@ function addon:ValidateModuleIntegrity(silentIfOk)
         "GetMountWowheadURL", "NavigateMountQuestStep", "GetBestMountCoords", "SetMountWaypoint",
         "PinAllMountSpawns", "CheckAndCancelTourIfUserOverrode", "StartSpawnTourTicker",
         "AdvanceSpawnTourStep", "SyncActiveTourAfterKillOrAlert", "NavigateMountTarget",
-        -- Lockouts.lua
+        -- Lockouts.lua & Progression.lua
         "GetMountQuestChainStatus", "GetMountSpecialConditions", "BuildMountDebugReport",
         "ScanAllCharacterStatistics", "GetMountAttempts", "SetManualMountAttempts", "RecordAttempt",
         "IsNpcLockedToday", "IsMountRareLockedToday", "GetZoneUncollectedMounts",
-        "ScanCurrentCharacterLockouts", "GetDungeonMountStatus", "GetGloryMountStatus",
+        "ScanCurrentCharacterLockouts", "GetDungeonMountStatus", "GetGloryMountStatus", "GetVendorMountStatus",
+        "MergeCharacterIntoCurrent", "RemoveTrackedAlt", "PruneInactiveAlts",
+        "SnapshotBuyableVendorMounts", "CheckVendorMountUnlocks",
         -- RareRadar.lua
         "IsPlayerInInstancedContent", "IsOpenWorldRareOrWorldBossMount", "CheckUnitForMountDrop",
         "CheckVignetteForMountDrop", "ScanAllActiveVignettes", "CheckMonsterChatForMountDrop",
-        "TriggerRareMountAlert", "ClearAutoTargetOverrideBinding", "EnableAutoTargetOverrideBinding",
+        "TriggerRareMountAlert", "TriggerVendorMountReadyAlert", "ClearAutoTargetOverrideBinding", "EnableAutoTargetOverrideBinding",
         -- MapPins.lua
         "RefreshWorldMapPins", "InitWorldMapPins", "UpdateLDBText", "EnsureRoundMinimapButton", "InitLDB",
         -- Tooltips.lua & RadarUI.lua & Config.lua
-        "AppendMountCollectorLines", "HookMountJournal", "RefreshRadarUI", "ToggleRadarWindow", "ToggleConfigFrame",
+        "AppendMountCollectorLines", "HookMountJournal", "RefreshRadarUI", "ToggleRadarWindow", "ToggleConfigFrame", "ShowAltManagerWindow",
     }
     for _, fnName in ipairs(requiredMethods) do
         if type(self[fnName]) ~= "function" then
@@ -1028,12 +1089,59 @@ function addon:ValidateModuleIntegrity(silentIfOk)
         for _ in pairs(self.DropInfoByMount or {}) do dropCount = dropCount + 1 end
         local dungeonCount = (self.MountDungeonsDB and #self.MountDungeonsDB) or 0
         local questCount = (self.MountQuestsDB and #self.MountQuestsDB) or 0
+        local gloryCount = (self.MountGloryDB and #self.MountGloryDB) or 0
+        local vendorCount = (self.MountVendorsDB and #self.MountVendorsDB) or 0
         print(string.format(
-            "|cff00ccff[MountCollector]|r |cff33ff88Проверка модулей OK!|r Индекс: %d дроп/рар-маунтов, %d данжей/рейдов/ворлдбоссов, %d квестовых цепочек.",
-            dropCount, dungeonCount, questCount
+            "|cff00ccff[MountCollector]|r |cff33ff88Проверка модулей OK!|r Индекс: %d маунтов, %d данжей/рейдов/ворлдбоссов, %d цепочек, %d ачивок «Славы», %d торговцев.",
+            dropCount, dungeonCount, questCount, gloryCount, vendorCount
         ))
     end
     return true, warnings
+end
+
+local CYRILLIC_UPPER_TO_LOWER = {
+    ["А"]="а",["Б"]="б",["В"]="в",["Г"]="г",["Д"]="д",["Е"]="е",["Ё"]="ё",["Ж"]="ж",["З"]="з",["И"]="и",["Й"]="й",
+    ["К"]="к",["Л"]="л",["М"]="м",["Н"]="н",["О"]="о",["П"]="п",["Р"]="р",["С"]="с",["Т"]="т",["У"]="у",["Ф"]="ф",
+    ["Х"]="х",["Ц"]="ц",["Ч"]="ч",["Ш"]="ш",["Щ"]="щ",["Ъ"]="ъ",["Ы"]="ы",["Ь"]="ь",["Э"]="э",["Ю"]="ю",["Я"]="я",
+}
+local function NormalizeLowerUTF8(s)
+    if type(s) ~= "string" then return "" end
+    local low = string.lower(s)
+    return (low:gsub("[\208\209][\128-\191]", function(ch)
+        return CYRILLIC_UPPER_TO_LOWER[ch] or ch
+    end))
+end
+
+local walletRefreshPending = false
+local pendingVendorTriggerKind = nil
+local function ScheduleOpenRadarWalletRefresh(triggerKind, invalidateRedLock)
+    if invalidateRedLock then
+        if addon.LiveMerchantRedLock then
+            wipe(addon.LiveMerchantRedLock)
+        end
+        if addon.LiveMerchantMissingSlot then
+            wipe(addon.LiveMerchantMissingSlot)
+        end
+    end
+    if triggerKind == "REP" or not pendingVendorTriggerKind then
+        pendingVendorTriggerKind = triggerKind or "WALLET"
+    end
+    if walletRefreshPending then return end
+    walletRefreshPending = true
+    C_Timer.After(0.35, function()
+        walletRefreshPending = false
+        local kind = pendingVendorTriggerKind
+        pendingVendorTriggerKind = nil
+        if addon.CheckVendorMountUnlocks then
+            addon:CheckVendorMountUnlocks(kind)
+        end
+        if _G.MountCollectorRadarFrame and _G.MountCollectorRadarFrame:IsShown() and addon.RefreshRadarUI then
+            addon:RefreshRadarUI()
+        end
+        if _G.MountJournal and _G.MountJournal:IsShown() and addon.RefreshMountJournalSideColumn then
+            addon:RefreshMountJournalSideColumn()
+        end
+    end)
 end
 
 local eventFrame = CreateFrame("Frame")
@@ -1060,9 +1168,17 @@ eventFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 eventFrame:RegisterEvent("ZONE_CHANGED")
 eventFrame:RegisterEvent("ZONE_CHANGED_INDOORS")
 eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
+eventFrame:RegisterEvent("CURRENCY_DISPLAY_UPDATE")
+eventFrame:RegisterEvent("PLAYER_MONEY")
+eventFrame:RegisterEvent("UPDATE_FACTION")
+eventFrame:RegisterEvent("MAJOR_FACTION_RENOWN_LEVEL_CHANGED")
+eventFrame:RegisterEvent("MERCHANT_SHOW")
+eventFrame:RegisterEvent("MERCHANT_UPDATE")
 eventFrame:RegisterEvent("ACHIEVEMENT_EARNED")
 eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+pcall(eventFrame.RegisterEvent, eventFrame, "CHAT_MSG_COMBAT_FACTION_CHANGE")
+pcall(eventFrame.RegisterEvent, eventFrame, "COVENANT_CHOSEN")
 
 
 eventFrame:SetScript("OnEvent", function(self, event, ...)
@@ -1091,6 +1207,10 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         end
         C_Timer.After(1.5, function()
             addon:BuildMountIndex()
+            if addon.SnapshotBuyableVendorMounts then
+                addon:SnapshotBuyableVendorMounts()
+            end
+            addon.VendorUnlockWatchReady = true
             addon:SnapshotPreLockedRares()
             addon:ScanAllCharacterStatistics()
             addon:ScanCurrentCharacterLockouts()
@@ -1119,16 +1239,24 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         end)
     elseif event == "UPDATE_INSTANCE_INFO" or event == "PLAYER_LEVEL_UP" or event == "ACHIEVEMENT_EARNED" then
         addon:ScanCurrentCharacterLockouts()
-        if addon.RefreshRadarUI then
+        if event == "ACHIEVEMENT_EARNED" or event == "PLAYER_LEVEL_UP" then
+            ScheduleOpenRadarWalletRefresh("REP", true)
+        elseif addon.RefreshRadarUI then
             addon:RefreshRadarUI()
         end
     elseif event == "NEW_MOUNT_ADDED" then
         addon:BuildMountIndex()
+        if addon.SnapshotBuyableVendorMounts then
+            addon:SnapshotBuyableVendorMounts()
+        end
         if addon.UpdateLDBText then
             addon:UpdateLDBText()
         end
         if addon.RefreshWorldMapPins then
             addon:RefreshWorldMapPins()
+        end
+        if _G.MountCollectorRadarFrame and _G.MountCollectorRadarFrame:IsShown() and addon.RefreshRadarUI then
+            addon:RefreshRadarUI()
         end
     elseif event == "ZONE_CHANGED_NEW_AREA" then
         addon:SnapshotPreLockedRares()
@@ -1146,10 +1274,110 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         if addon.CheckPortalRouteProgress then
             addon:CheckPortalRouteProgress()
         end
-    elseif event == "BAG_UPDATE_DELAYED" then
-        if _G.MountCollectorRadarFrame and _G.MountCollectorRadarFrame:IsShown() and addon.RefreshRadarUI then
-            addon:RefreshRadarUI()
+    elseif event == "BAG_UPDATE_DELAYED" or event == "CURRENCY_DISPLAY_UPDATE" or event == "PLAYER_MONEY" then
+        ScheduleOpenRadarWalletRefresh("WALLET", false)
+    elseif event == "UPDATE_FACTION" or event == "MAJOR_FACTION_RENOWN_LEVEL_CHANGED" or event == "CHAT_MSG_COMBAT_FACTION_CHANGE" or event == "COVENANT_CHOSEN" then
+        ScheduleOpenRadarWalletRefresh("REP", true)
+        if event == "CHAT_MSG_COMBAT_FACTION_CHANGE" then
+            C_Timer.After(1.1, function()
+                ScheduleOpenRadarWalletRefresh("REP", true)
+            end)
         end
+    elseif event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
+        if event == "MERCHANT_SHOW" and addon.lastAddonWaypoint and addon.lastAddonWaypoint.mountID and addon.MountVendorsByMountID and addon.MountVendorsByMountID[addon.lastAddonWaypoint.mountID] then
+            if addon.ClearAddonWaypoints then
+                addon:ClearAddonWaypoints()
+            end
+        end
+        local getNum = (C_MerchantFrame and C_MerchantFrame.GetNumItems) or _G.GetMerchantNumItems
+        if getNum and C_MountJournal and C_MountJournal.GetMountFromItem then
+            addon.LiveMerchantRedLock = addon.LiveMerchantRedLock or {}
+            addon.LiveMerchantMissingSlot = addon.LiveMerchantMissingSlot or {}
+            local seenVendorMounts = {}
+            local okNum, rawNum = pcall(getNum)
+            local numItems = (okNum and SafeNotSecret(rawNum) and tonumber(rawNum)) or 0
+            local isRU = (addon:GetActiveLocaleCode() == "ruRU")
+            for slot = 1, numItems do
+                local itemID = nil
+                local mInfo = nil
+                if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+                    local okInfo, inf = pcall(C_MerchantFrame.GetItemInfo, slot)
+                    if okInfo and type(inf) == "table" then
+                        mInfo = inf
+                    end
+                end
+                if _G.GetMerchantItemID then
+                    local okId, idVal = pcall(_G.GetMerchantItemID, slot)
+                    if okId and idVal and SafeNotSecret(idVal) then
+                        itemID = tonumber(idVal)
+                    end
+                end
+                if (not itemID or itemID <= 0) and _G.GetMerchantItemLink then
+                    local okLnk, lnk = pcall(_G.GetMerchantItemLink, slot)
+                    if okLnk and SafeNotSecret(lnk) and type(lnk) == "string" then
+                        itemID = tonumber(lnk:match("item:(%d+)"))
+                    end
+                end
+                if itemID and itemID > 0 then
+                    local mID = C_MountJournal.GetMountFromItem(itemID) or (addon.MountByItem and addon.MountByItem[itemID])
+                    if mID then
+                        seenVendorMounts[mID] = true
+                        addon.LiveMerchantMissingSlot[mID] = nil
+                        local redReason = nil
+                        if C_TooltipInfo and C_TooltipInfo.GetMerchantItem then
+                            local okTip, tipData = pcall(C_TooltipInfo.GetMerchantItem, slot)
+                            if okTip and tipData and type(tipData.lines) == "table" then
+                                for _, ln in ipairs(tipData.lines) do
+                                    local txt = ln and ln.leftText
+                                    local clr = ln and ln.leftColor
+                                    if SafeNotSecret(txt) and type(txt) == "string" and txt ~= "" and not string.find(txt, "^===") then
+                                        local isRedColor = clr and SafeNotSecret(clr.r) and SafeNotSecret(clr.g) and SafeNotSecret(clr.b)
+                                            and (clr.r > 0.80 and clr.g < 0.30 and clr.b < 0.30)
+                                        local inlineRed = txt:match("|c[fF][fF][fF][fF][0-3]%x[0-3]%x([^|]+)")
+                                        if isRedColor then
+                                            redReason = txt:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+                                            break
+                                        elseif inlineRed and inlineRed ~= "" then
+                                            redReason = inlineRed
+                                            break
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        if not redReason and mInfo and SafeNotSecret(mInfo.isPurchasable) and mInfo.isPurchasable == false then
+                            redReason = isRU
+                                and "Заблокировано у торговца (не выполнено условие репутации / известности)"
+                                or "Locked on vendor (reputation / renown requirement not met)"
+                        end
+                        addon.LiveMerchantRedLock[mID] = redReason
+                    end
+                end
+            end
+            -- Если в открытом окне этого NPC маунта вообще нет в слотах продажи (скрыт до ранга/квеста или снят в текущем сезоне),
+            -- фиксируем это в LiveMerchantMissingSlot, чтобы он не светился как [Можно купить!]!
+            local npcName = UnitName and UnitName("npc") or nil
+            if numItems > 0 and SafeNotSecret(npcName) and type(npcName) == "string" and npcName ~= "" and addon.MountVendorsDB then
+                local lowNpc = NormalizeLowerUTF8(npcName)
+                for _, vEntry in ipairs(addon.MountVendorsDB) do
+                    local mID = vEntry.resolvedMountID or vEntry.mountID
+                    if mID and not seenVendorMounts[mID] then
+                        for _, blk in ipairs({ vEntry.primary, vEntry.alt }) do
+                            if blk and ((blk.vendorRU and NormalizeLowerUTF8(blk.vendorRU) == lowNpc) or (blk.vendorEN and NormalizeLowerUTF8(blk.vendorEN) == lowNpc)) then
+                                local _, _, _, _, _, _, _, _, _, _, isCol = addon:GetMountInfoByID(mID)
+                                if not isCol then
+                                    addon.LiveMerchantMissingSlot[mID] = isRU
+                                        and "Сейчас отсутствует в ассортименте этого торговца (скрыт условием или не продаётся в текущем сезоне)"
+                                        or "Not currently in this vendor's inventory (hidden by unlock condition or seasonal rotation)"
+                                end
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        ScheduleOpenRadarWalletRefresh()
     elseif event == "PLAYER_REGEN_DISABLED" then
         if addon.ClearAutoTargetOverrideBinding then
             addon:ClearAutoTargetOverrideBinding()
@@ -1330,9 +1558,15 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
             end
             addon:SyncActiveTourAfterKillOrAlert(matchedNpcID)
         end
-        C_Timer.After(0.5, function() if addon.CheckActiveQuestChainProgress then addon:CheckActiveQuestChainProgress() end end)
+        C_Timer.After(0.5, function()
+            if addon.CheckActiveQuestChainProgress then addon:CheckActiveQuestChainProgress() end
+            ScheduleOpenRadarWalletRefresh("REP", true)
+        end)
     elseif event == "QUEST_ACCEPTED" then
-        C_Timer.After(0.5, function() if addon.CheckActiveQuestChainProgress then addon:CheckActiveQuestChainProgress() end end)
+        C_Timer.After(0.5, function()
+            if addon.CheckActiveQuestChainProgress then addon:CheckActiveQuestChainProgress() end
+            ScheduleOpenRadarWalletRefresh("REP", true)
+        end)
     elseif event == "ENCOUNTER_END" then
         local _, encounterName, _, _, success = ...
         if success == 1 and SafeNotSecret(encounterName) and encounterName then

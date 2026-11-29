@@ -17,6 +17,19 @@ local L = addon.L
 local SafeNotSecret = addon.SafeNotSecret
 local IsValidNpcName = addon.IsValidNpcName
 
+local WOWHEAD_LOCALE_PATH = {
+    ruRU = "ru/",
+    deDE = "de/",
+    frFR = "fr/",
+    esES = "es/",
+    esMX = "es/",
+    itIT = "it/",
+    ptBR = "pt/",
+    koKR = "ko/",
+    zhCN = "cn/",
+    zhTW = "tw/",
+}
+
 function addon:GetMountWowheadURL(mountID, questID, achievementID)
     local locCode = self:GetActiveLocaleCode()
     local subPath = WOWHEAD_LOCALE_PATH[locCode] or ""
@@ -683,11 +696,11 @@ function addon:ActivateCurrentRouteStep(silent)
                 mountID = route.mountID,
                 npcID = route.npcID,
             }
-            local superTrackAPI = _G.C_SuperTrack or _G.C_SuperTracked
+            local superTrackAPI = _G.C_SuperTrack
             if superTrackAPI and superTrackAPI.SetSuperTrackedUserWaypoint then
                 pcall(superTrackAPI.SetSuperTrackedUserWaypoint, true)
                 C_Timer.After(0.08, function()
-                    local stAPI = _G.C_SuperTrack or _G.C_SuperTracked
+                    local stAPI = _G.C_SuperTrack
                     if stAPI and stAPI.SetSuperTrackedUserWaypoint and C_Map and C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() then
                         pcall(stAPI.SetSuperTrackedUserWaypoint, true)
                     end
@@ -756,7 +769,7 @@ function addon:CheckPortalRouteProgress()
                     self.activePortalRoute = nil
                     return
                 else
-                    local stAPI = _G.C_SuperTrack or _G.C_SuperTracked
+                    local stAPI = _G.C_SuperTrack
                     if stAPI and stAPI.IsSuperTrackingUserWaypoint and not stAPI.IsSuperTrackingUserWaypoint() then
                         pcall(stAPI.SetSuperTrackedUserWaypoint, true)
                     end
@@ -943,11 +956,11 @@ function addon:SetMountWaypoint(mountID, preferredMapID, liveX, liveY, customLab
                 mountID = mountID,
                 npcID = resolvedNpcID,
             }
-            local superTrackAPI = _G.C_SuperTrack or _G.C_SuperTracked
+            local superTrackAPI = _G.C_SuperTrack
             if superTrackAPI and superTrackAPI.SetSuperTrackedUserWaypoint then
                 superTrackAPI.SetSuperTrackedUserWaypoint(true)
                 C_Timer.After(0.05, function()
-                    local stAPI = _G.C_SuperTrack or _G.C_SuperTracked
+                    local stAPI = _G.C_SuperTrack
                     if stAPI and stAPI.SetSuperTrackedUserWaypoint and C_Map and C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() then
                         pcall(stAPI.SetSuperTrackedUserWaypoint, true)
                     end
@@ -1203,7 +1216,7 @@ function addon:CheckAndCancelTourIfUserOverrode()
     end
 
     -- 3. Игрок кликнул по квесту в трекере заданий (или снял SuperTrack с метки): выходим из тура и убираем нашу старую метку
-    local stAPI = _G.C_SuperTrack or _G.C_SuperTracked
+    local stAPI = _G.C_SuperTrack
     if stAPI and stAPI.IsSuperTrackingUserWaypoint and not stAPI.IsSuperTrackingUserWaypoint() then
         self.activeSpawnTour = nil
         self.activePortalRoute = nil
@@ -1256,17 +1269,21 @@ function addon:StartSpawnTourTicker()
             if (now - (lastWP.setAt or 0)) <= 1.2 then
                 return
             end
+            local isVendorPin = (lastWP.mountID and self.MountVendorsByMountID and self.MountVendorsByMountID[lastWP.mountID] ~= nil) or false
             local touchedSingle = false
             if lastWP.npcID and self:IsNpcLockedToday(lastWP.npcID) then
                 touchedSingle = true
             end
             if not touchedSingle and _G.C_Navigation and _G.C_Navigation.GetDistance then
                 local okDist, navDist = pcall(_G.C_Navigation.GetDistance)
-                if okDist and SafeNotSecret(navDist) and type(navDist) == "number" and navDist > 0 and navDist <= 48 then
+                local touchYards = isVendorPin and 8 or 48
+                if okDist and SafeNotSecret(navDist) and type(navDist) == "number" and navDist > 0 and navDist <= touchYards then
                     touchedSingle = true
                 end
             end
-            if not touchedSingle and C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
+            -- Для торговцев в плотных городах (Луносвет, Дорногал, Штормград) НЕ сбрасываем метку по грубому 4.2% кругу карты,
+            -- чтобы 3D-ромбик висел над головой NPC вплоть до подхода вплотную (<= 8 ярдов) или открытия окна торговли!
+            if not touchedSingle and not isVendorPin and C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
                 local pMap = C_Map.GetBestMapForUnit("player")
                 local checkMap = lastWP.rawMapID or lastWP.mapID or pMap
                 if checkMap then
@@ -1575,6 +1592,11 @@ function addon:NavigateMountTarget(mountID, forceFirstStep)
         else
             self:SetMountWaypoint(mountID, dStatus.mapID, dStatus.x, dStatus.y, dStatus.instanceTitle .. " (" .. dStatus.bossTitle .. ")", false)
         end
+        return
+    end
+    local vStatus = self.GetVendorMountStatus and self:GetVendorMountStatus(mountID) or nil
+    if vStatus and vStatus.routeMapID and vStatus.routeMapID > 0 and vStatus.x and vStatus.y then
+        self:SetMountWaypoint(mountID, vStatus.routeMapID, vStatus.x, vStatus.y, vStatus.vendorTitle, false)
         return
     end
     local info = self.DropInfoByMount and self.DropInfoByMount[mountID]
