@@ -164,6 +164,7 @@ function addon:InitDB()
         autoTargetOnApproach = true,
         alertSound = true,
         autoWaypoint = true,
+        show3DArrow = true,
         showWorldMapPins = true,
         showNpcTooltip = true,
         announceAttempts = true,
@@ -176,6 +177,9 @@ function addon:InitDB()
     end
 
     self.db = db
+    if self.ApplyArrowSavedPosition then
+        self:ApplyArrowSavedPosition()
+    end
 end
 
 function addon:GetGlobalRarity(mountID)
@@ -1006,8 +1010,9 @@ function addon:ValidateModuleIntegrity(silentIfOk)
     end
 
     local requiredMethods = {
-        -- Core.lua
+        -- Core.lua & Arrow.lua
         "InitDB", "BuildMountIndex", "GetGlobalRarity", "FormatRarityTier", "GetServerRarityInfo",
+        "SetArrowWaypoint", "HideArrowWaypoint", "RefreshArrowVisibility",
         -- Navigation.lua
         "GetMountWowheadURL", "NavigateMountQuestStep", "GetBestMountCoords", "SetMountWaypoint",
         "PinAllMountSpawns", "CheckAndCancelTourIfUserOverrode", "StartSpawnTourTicker",

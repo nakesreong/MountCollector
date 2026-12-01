@@ -76,14 +76,28 @@ function addon:BuildSettingsControls(parent, isEmbeddedInRadar)
     end
     controls.langButtons = langButtons
 
+    -- Прокручиваемая область чекбоксов между верхней шапкой и нижним рядом кнопок
+    local scrollFrame = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
+    scrollFrame:SetPoint("TOPLEFT", headerCard, "BOTTOMLEFT", 0, -6)
+    scrollFrame:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -28, 40)
+
+    local scrollChild = CreateFrame("Frame", nil, scrollFrame)
+    scrollChild:SetSize(840, 440)
+    scrollFrame:SetScrollChild(scrollChild)
+    scrollFrame:SetScript("OnSizeChanged", function(_, w)
+        if w and w > 100 then
+            scrollChild:SetWidth(w - 8)
+        end
+    end)
+
     -- Секция 1: Коллекция маунтов и Тултипы
-    local secTooltips = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    secTooltips:SetPoint("TOPLEFT", headerCard, "BOTTOMLEFT", 4, -10)
+    local secTooltips = scrollChild:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    secTooltips:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 4, -4)
     controls.secTooltips = secTooltips
 
     local checkboxes = {}
     local function CreateOptionCheckbox(settingKey, labelKey, anchorTo, offsetY, onToggle)
-        local cb = CreateFrame("CheckButton", nil, parent, "InterfaceOptionsCheckButtonTemplate")
+        local cb = CreateFrame("CheckButton", nil, scrollChild, "InterfaceOptionsCheckButtonTemplate")
         cb:SetPoint("TOPLEFT", anchorTo, "BOTTOMLEFT", 0, offsetY or 2)
         cb.settingKey = settingKey
         cb.labelKey = labelKey
@@ -106,46 +120,53 @@ function addon:BuildSettingsControls(parent, isEmbeddedInRadar)
         return cb
     end
 
-    local cb1 = CreateOptionCheckbox("showInTooltips", "CFG_SHOW_TOOLTIPS", secTooltips, -1)
-    local cb2 = CreateOptionCheckbox("showInJournalRowHover", "CFG_SHOW_ROW_HOVER", cb1, 6)
-    local cb3 = CreateOptionCheckbox("showInMountDisplay", "CFG_SHOW_MOUNT_DISPLAY", cb2, 6)
-    local cb4 = CreateOptionCheckbox("showGlobalRarity", "CFG_SHOW_GLOBAL_RARITY", cb3, 6)
-    local cb5 = CreateOptionCheckbox("showServerRarity", "CFG_SHOW_SERVER_RARITY", cb4, 6)
-    local cb6 = CreateOptionCheckbox("showAttempts", "CFG_SHOW_ATTEMPTS", cb5, 6)
+    local cb1 = CreateOptionCheckbox("showInTooltips", "CFG_SHOW_TOOLTIPS", secTooltips, 0)
+    local cb2 = CreateOptionCheckbox("showInJournalRowHover", "CFG_SHOW_ROW_HOVER", cb1, 7)
+    local cb3 = CreateOptionCheckbox("showInMountDisplay", "CFG_SHOW_MOUNT_DISPLAY", cb2, 7)
+    local cb4 = CreateOptionCheckbox("showGlobalRarity", "CFG_SHOW_GLOBAL_RARITY", cb3, 7)
+    local cb5 = CreateOptionCheckbox("showServerRarity", "CFG_SHOW_SERVER_RARITY", cb4, 7)
+    local cb6 = CreateOptionCheckbox("showAttempts", "CFG_SHOW_ATTEMPTS", cb5, 7)
 
     -- Секция 2: Радар рарников, Карта мира и Миникарта
     local secRadar = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    secRadar:SetPoint("TOPLEFT", cb6, "BOTTOMLEFT", 0, -2)
+    secRadar:SetPoint("TOPLEFT", cb6, "BOTTOMLEFT", 0, -1)
     controls.secRadar = secRadar
 
-    local cb7 = CreateOptionCheckbox("alertRares", "CFG_ALERT_RARES", secRadar, -1)
-    local cbBosses = CreateOptionCheckbox("alertBosses", "CFG_ALERT_BOSSES", cb7, 6, function(checked)
+    local cb7 = CreateOptionCheckbox("alertRares", "CFG_ALERT_RARES", secRadar, 0)
+    local cbBosses = CreateOptionCheckbox("alertBosses", "CFG_ALERT_BOSSES", cb7, 7, function(checked)
         if not addon.db or not addon.db.settings then return end
         addon.db.settings.alertBosses = checked
         if not checked and _G.MountCollectorAlertFrame and _G.MountCollectorAlertFrame:IsShown() then
             _G.MountCollectorAlertFrame:Hide()
         end
     end)
-    local cbBanner = CreateOptionCheckbox("showAlertBanner", "CFG_SHOW_ALERT_BANNER", cbBosses, 6, function(checked)
+    local cbBanner = CreateOptionCheckbox("showAlertBanner", "CFG_SHOW_ALERT_BANNER", cbBosses, 7, function(checked)
         if not addon.db or not addon.db.settings then return end
         addon.db.settings.showAlertBanner = checked
         if not checked and _G.MountCollectorAlertFrame and _G.MountCollectorAlertFrame:IsShown() then
             _G.MountCollectorAlertFrame:Hide()
         end
     end)
-    local cbAutoTarget = CreateOptionCheckbox("autoTargetOnApproach", "CFG_AUTO_TARGET_RARE", cbBanner, 6, function(checked)
+    local cbAutoTarget = CreateOptionCheckbox("autoTargetOnApproach", "CFG_AUTO_TARGET_RARE", cbBanner, 7, function(checked)
         if not addon.db or not addon.db.settings then return end
         addon.db.settings.autoTargetOnApproach = checked
         if not checked and addon.ClearAutoTargetOverrideBinding then
             addon:ClearAutoTargetOverrideBinding()
         end
     end)
-    local cb8 = CreateOptionCheckbox("alertSound", "CFG_ALERT_SOUND", cbAutoTarget, 6)
-    local cb9 = CreateOptionCheckbox("autoWaypoint", "CFG_AUTO_WAYPOINT", cb8, 6)
-    local cb10 = CreateOptionCheckbox("showWorldMapPins", "CFG_WORLD_MAP_PINS", cb9, 6)
-    local cb11 = CreateOptionCheckbox("showNpcTooltip", "CFG_SHOW_NPC_TT", cb10, 6)
-    local cb12 = CreateOptionCheckbox("announceAttempts", "CFG_ANNOUNCE_ATTEMPTS", cb11, 6)
-    local cb13 = CreateOptionCheckbox("_minimap", "CFG_SHOW_MINIMAP", cb12, 6, function(checked)
+    local cb8 = CreateOptionCheckbox("alertSound", "CFG_ALERT_SOUND", cbAutoTarget, 7)
+    local cb9 = CreateOptionCheckbox("autoWaypoint", "CFG_AUTO_WAYPOINT", cb8, 7)
+    local cbArrow = CreateOptionCheckbox("show3DArrow", "CFG_SHOW_3D_ARROW", cb9, 7, function(checked)
+        if not addon.db or not addon.db.settings then return end
+        addon.db.settings.show3DArrow = checked
+        if addon.RefreshArrowVisibility then
+            addon:RefreshArrowVisibility()
+        end
+    end)
+    local cb10 = CreateOptionCheckbox("showWorldMapPins", "CFG_WORLD_MAP_PINS", cbArrow, 7)
+    local cb11 = CreateOptionCheckbox("showNpcTooltip", "CFG_SHOW_NPC_TT", cb10, 7)
+    local cb12 = CreateOptionCheckbox("announceAttempts", "CFG_ANNOUNCE_ATTEMPTS", cb11, 7)
+    local cb13 = CreateOptionCheckbox("_minimap", "CFG_SHOW_MINIMAP", cb12, 7, function(checked)
         if not addon.db or not addon.db.minimap then return end
         addon.db.minimap.hide = not checked
         if not LDBIcon and LibStub then
@@ -165,9 +186,9 @@ function addon:BuildSettingsControls(parent, isEmbeddedInRadar)
 
     controls.checkboxes = checkboxes
 
-    -- Нижние кнопки действий
+    -- Нижние кнопки действий (закреплены у нижнего края панели)
     local btnOpenRadar = CreateStyledButton(parent, 195, 24, "", false)
-    btnOpenRadar:SetPoint("TOPLEFT", cb13, "BOTTOMLEFT", 4, -4)
+    btnOpenRadar:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 14, 8)
     btnOpenRadar:SetScript("OnClick", function()
         if isEmbeddedInRadar then
             -- Если мы уже внутри окна /mc на вкладке Настройки — возвращаемся к предыдущей вкладке
@@ -198,6 +219,21 @@ function addon:BuildSettingsControls(parent, isEmbeddedInRadar)
     end)
     controls.btnManageAlts = btnManageAlts
 
+    local btnTestArrow = CreateStyledButton(parent, 175, 24, "", false)
+    btnTestArrow:SetPoint("LEFT", btnManageAlts, "RIGHT", 10, 0)
+    btnTestArrow:SetScript("OnClick", function()
+        if addon.db and addon.db.settings then
+            addon.db.settings.show3DArrow = true
+            controls:Refresh()
+        end
+        if IsShiftKeyDown() and addon.ResetArrowPosition then
+            addon:ResetArrowPosition(true)
+        elseif addon.ShowArrowDemo then
+            addon:ShowArrowDemo(8.0)
+        end
+    end)
+    controls.btnTestArrow = btnTestArrow
+
     function controls:Refresh()
         title:SetText(L.CFG_TITLE)
         subtitle:SetText(L.CFG_SUBTITLE)
@@ -206,19 +242,23 @@ function addon:BuildSettingsControls(parent, isEmbeddedInRadar)
         secRadar:SetText("|cffffd100" .. L.CFG_SEC_RADAR .. "|r")
         btnOpenRadar:SetText(isEmbeddedInRadar and L.QUEST_BACK_BTN or L.CFG_BTN_OPEN_RADAR)
         btnTestAlert:SetText(L.CFG_BTN_TEST_ALERT)
+        btnTestArrow:SetText(L.CFG_BTN_TEST_ARROW)
         local altCnt = 0
         if addon.db and type(addon.db.chars) == "table" then
             for _ in pairs(addon.db.chars) do altCnt = altCnt + 1 end
         end
         btnManageAlts:SetText(string.format(L.CFG_BTN_MANAGE_ALTS_FMT, altCnt))
         if btnOpenRadar.label and btnOpenRadar.label.GetStringWidth then
-            btnOpenRadar:SetWidth(math.max(175, math.ceil(btnOpenRadar.label:GetStringWidth() or 150) + 20))
+            btnOpenRadar:SetWidth(math.max(165, math.ceil(btnOpenRadar.label:GetStringWidth() or 150) + 18))
         end
         if btnTestAlert.label and btnTestAlert.label.GetStringWidth then
-            btnTestAlert:SetWidth(math.max(180, math.ceil(btnTestAlert.label:GetStringWidth() or 160) + 20))
+            btnTestAlert:SetWidth(math.max(170, math.ceil(btnTestAlert.label:GetStringWidth() or 160) + 18))
         end
         if btnManageAlts.label and btnManageAlts.label.GetStringWidth then
-            btnManageAlts:SetWidth(math.max(165, math.ceil(btnManageAlts.label:GetStringWidth() or 140) + 20))
+            btnManageAlts:SetWidth(math.max(155, math.ceil(btnManageAlts.label:GetStringWidth() or 140) + 18))
+        end
+        if btnTestArrow.label and btnTestArrow.label.GetStringWidth then
+            btnTestArrow:SetWidth(math.max(160, math.ceil(btnTestArrow.label:GetStringWidth() or 145) + 18))
         end
 
         local curLang = (addon.db and addon.db.settings and addon.db.settings.language) or "auto"
@@ -294,6 +334,9 @@ function addon:RefreshAllLocalizedUI()
     end
     if self.RefreshWorldMapPins then
         self:RefreshWorldMapPins()
+    end
+    if self.RefreshArrowVisibility then
+        self:RefreshArrowVisibility()
     end
     if MountJournal and MountJournal:IsShown() and MountJournal_UpdateMountDisplay then
         MountJournal_UpdateMountDisplay()
