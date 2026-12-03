@@ -2350,6 +2350,40 @@ SlashCmdList["MOUNTCOLLECTOR"] = function(msg)
         if addon.ShowAltManagerWindow then
             addon:ShowAltManagerWindow()
         end
+    elseif string.find(cmd, "^arrow") then
+        local sub = strtrim(string.gsub(cmd, "^arrow", ""))
+        if sub == "reset" or sub == "center" then
+            if addon.db and addon.db.settings then
+                addon.db.settings.show3DArrow = true
+            end
+            if addon.ResetArrowPosition then
+                addon:ResetArrowPosition(true)
+            end
+            print(L.CHAT_ARROW_RESET)
+        elseif sub == "test" or sub == "demo" then
+            if addon.db and addon.db.settings then
+                addon.db.settings.show3DArrow = true
+            end
+            if addon.ShowArrowDemo then
+                addon:ShowArrowDemo(8.0)
+            end
+        else
+            if addon.db and addon.db.settings then
+                local nextVal = (addon.db.settings.show3DArrow == false)
+                addon.db.settings.show3DArrow = nextVal
+                if addon.RefreshAllLocalizedUI then
+                    addon:RefreshAllLocalizedUI()
+                elseif addon.RefreshArrowVisibility then
+                    addon:RefreshArrowVisibility()
+                end
+                if nextVal then
+                    if addon.ShowArrowDemo then addon:ShowArrowDemo(6.0) end
+                    print(L.CHAT_ARROW_TOGGLED_ON)
+                else
+                    print(L.CHAT_ARROW_TOGGLED_OFF)
+                end
+            end
+        end
     elseif cmd == "check" or cmd == "validate" then
         if addon.ValidateModuleIntegrity then
             addon:ValidateModuleIntegrity(false)

@@ -682,6 +682,10 @@ function addon:ActivateCurrentRouteStep(silent)
         end
     end
 
+    if self.SetArrowWaypoint then
+        self:SetArrowWaypoint(step.mapID, step.x, step.y, stepLabel, route.targetName, 18, step.subMapID, step.subX, step.subY)
+    end
+
     local pinMapID, pinX, pinY = ResolvePinnableMapCoords(step.mapID, step.x / 100.0, step.y / 100.0)
     if C_Map and C_Map.SetUserWaypoint and _G.UiMapPoint and _G.UiMapPoint.CreateFromCoordinates then
         local okCan, canSet = pcall(C_Map.CanSetUserWaypointOnMap, pinMapID)
@@ -826,6 +830,9 @@ function addon:ClearAddonWaypoints()
     self.lastAddonWaypoint = nil
     self.activePortalRoute = nil
     self.highlightedMapMountID = nil
+    if self.HideArrowWaypoint then
+        self:HideArrowWaypoint()
+    end
 
     if _G.TomTom and _G.TomTom.RemoveWaypoint then
         if self.lastTomTomUid then
@@ -969,7 +976,11 @@ function addon:SetMountWaypoint(mountID, preferredMapID, liveX, liveY, customLab
         end)
     end
 
-    -- 2. Стрелка TomTom (опционально, если установлен TomTom)
+    -- 2. Встроенная 3D-стрелка [MC] (без TomTom) + опциональный мост в TomTom
+    if self.SetArrowWaypoint then
+        local arrivalYds = (self.MountVendorsByMountID and self.MountVendorsByMountID[mountID]) and 10 or 42
+        self:SetArrowWaypoint(mapID, normX, normY, npcLabel, name, arrivalYds)
+    end
     if _G.TomTom and _G.TomTom.AddWaypoint then
         pcall(function()
             if self.lastTomTomUid and _G.TomTom.RemoveWaypoint then
@@ -1189,6 +1200,7 @@ function addon:CheckAndCancelTourIfUserOverrode()
         self.activeSpawnTour = nil
         self.activePortalRoute = nil
         self.lastAddonWaypoint = nil
+        if self.HideArrowWaypoint then self:HideArrowWaypoint() end
         if self.RefreshWorldMapPins then self:RefreshWorldMapPins() end
         return true
     end
@@ -1211,6 +1223,7 @@ function addon:CheckAndCancelTourIfUserOverrode()
         self.activeSpawnTour = nil
         self.activePortalRoute = nil
         self.lastAddonWaypoint = nil
+        if self.HideArrowWaypoint then self:HideArrowWaypoint() end
         if self.RefreshWorldMapPins then self:RefreshWorldMapPins() end
         return true
     end
@@ -1221,6 +1234,7 @@ function addon:CheckAndCancelTourIfUserOverrode()
         self.activeSpawnTour = nil
         self.activePortalRoute = nil
         self.lastAddonWaypoint = nil
+        if self.HideArrowWaypoint then self:HideArrowWaypoint() end
         if isStillAddonPin and C_Map and C_Map.ClearUserWaypoint then
             pcall(C_Map.ClearUserWaypoint)
         end
