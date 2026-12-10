@@ -1,4 +1,4 @@
-package-as: MountCollector
+﻿package-as: MountCollector
 enable-nolib-creation: no
 
 ignore:
@@ -20,4 +20,5 @@ ignore:
   - MountCollector_v1.8.2_CurseForge.zip
   - MountCollector_v1.8.3_CurseForge.zip
   - MountCollector_v1.8.4_CurseForge.zip
+  - MountCollector_v1.8.5_CurseForge.zip
 
