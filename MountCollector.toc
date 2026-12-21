@@ -1,4 +1,4 @@
-﻿## Interface: 120107, 120105, 120001, 110207
+﻿## Interface: 120107, 120105, 120100, 120001, 110207
 ## Title: |cff00ccffMount|r|cffffaa00Collector|r
 ## Notes: Track rare mounts, bosses, open-world rares, quest chains, Glory achievements, vendor mounts, account-wide attempts, and global/realm rarity (Data for Azeroth + Realm Census).
 ## Notes-ruRU: Ð¢Ñ€ÐµÐºÐ¸Ð½Ð³ Ñ€ÐµÐ´ÐºÐ¸Ñ… Ð¼Ð°ÑƒÐ½Ñ‚Ð¾Ð², Ð±Ð¾ÑÑÐ¾Ð², Ñ€Ð°Ñ€Ð½Ð¸ÐºÐ¾Ð², Ñ†ÐµÐ¿Ð¾Ñ‡ÐµÐº, Ð´Ð¾ÑÑ‚Ð¸Ð¶ÐµÐ½Ð¸Ð¹ Â«Ð¡Ð»Ð°Ð²Ñ‹Â», Ñ‚Ð¾Ñ€Ð³Ð¾Ð²Ñ†ÐµÐ² (Ð²Ð°Ð»ÑŽÑ‚Ñ‹ Ð¸ Ñ€ÐµÐ¿ÑƒÑ‚Ð°Ñ†Ð¸Ñ), Ñ‚Ñ€Ð°ÐµÐ² Ð°ÐºÐºÐ°ÑƒÐ½Ñ‚Ð° Ð¸ Ñ€Ð°Ñ€Ð½Ð¾ÑÑ‚Ð¸ (Data for Azeroth + Ð¡ÐµÑ€Ð²ÐµÑ€).
@@ -12,7 +12,7 @@
 ## Notes-zhCN: åœ¨åéª‘è—å“ä¸­è¿½è¸ªç¨€æœ‰åéª‘ã€é¦–é¢†ã€ä»»åŠ¡é“¾è¿›åº¦ã€æˆå°±ã€å•†äººã€è´¦å·åˆ·å–æ¬¡æ•°ä»¥åŠå…¨çƒ/æœåŠ¡å™¨ç¨€æœ‰åº¦ã€‚
 ## Notes-zhTW: åœ¨åé¨Žæ”¶è—ä¸­è¿½è¹¤ç¨€æœ‰åé¨Žã€é¦–é ˜ã€ä»»å‹™éˆé€²åº¦ã€æˆå°±ã€å•†äººã€å¸³è™Ÿåˆ·å–æ¬¡æ•¸ä»¥åŠå…¨çƒ/ä¼ºæœå™¨ç¨€æœ‰åº¦ã€‚
 ## Author: Gemini (Tiger) | QA & Vision: Anya (5cr3am1ng5oul)
-## Version: 1.8.5
+## Version: 1.8.6
 ## SavedVariables: MountCollectorDB
 ## OptionalDeps: MountsRarity, Rarity, RareScanner, TomTom, ElvUI
 ## IconTexture: Interface\ICONS\inv_blacksmith_leystonehoofplates_orange
