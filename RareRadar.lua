@@ -229,6 +229,55 @@ function addon:CheckUnitForMountDrop(unit, isRetry)
     end
 end
 
+-- Пространственный фоллбэк для призываемых рарников-объектов (GameObject: подсолнухи, алтари, колокола, спящие формы),
+-- если их vignetteID ещё не добавлен в VignetteToNpcID или виньетка названа именем предмета-призывалки
+local function IsAllowedRareVignetteAtlas(atlasName, isObjectTrigger)
+    if atlasName and SafeNotSecret(atlasName) and type(atlasName) == "string" then
+        local low = string.lower(atlasName)
+        if string.find(low, "vignetteloot", 1, true)
+            or string.find(low, "portal", 1, true)
+            or string.find(low, "taxi", 1, true)
+            or string.find(low, "flight", 1, true)
+            or string.find(low, "quest", 1, true)
+            or string.find(low, "delve", 1, true)
+            or string.find(low, "vendor", 1, true)
+            or string.find(low, "mailbox", 1, true)
+            or string.find(low, "innkeeper", 1, true) then
+            return false
+        end
+        if string.find(low, "vignettekill", 1, true)
+            or string.find(low, "vignetteevent", 1, true)
+            or string.find(low, "rare", 1, true)
+            or string.find(low, "skull", 1, true) then
+            return true
+        end
+    end
+    return isObjectTrigger == true
+end
+
+function addon:MatchRareNpcByVignetteCoords(mapID, liveX, liveY, atlasName, isObjectTrigger)
+    if not mapID or not liveX or not liveY or not self.RareScannerNpcToMounts then return nil end
+    if not IsAllowedRareVignetteAtlas(atlasName, isObjectTrigger) then return nil end
+
+    local bestNpcID, bestDistSq = nil, 4.84 -- ~2.2 map units (~25-45 yards)
+    for npcID, rsData in pairs(self.RareScannerNpcToMounts) do
+        if type(rsData.coords) == "table" and self.MountsByNpc and self.MountsByNpc[npcID] then
+            for _, rc in ipairs(rsData.coords) do
+                if rc.m == mapID and rc.x and rc.y and rc.x > 0 and rc.y > 0 then
+                    local dx = liveX - rc.x
+                    local dy = liveY - rc.y
+                    local dSq = dx * dx + dy * dy
+                    if dSq < bestDistSq then
+                        bestDistSq = dSq
+                        bestNpcID = npcID
+                    end
+                end
+            end
+        end
+    end
+    return bestNpcID
+end
+
 function addon:CheckVignetteForMountDrop(vignetteGUID, isRetry)
     if self:IsPlayerInInstancedContent() and not (self.db and self.db.settings and self.db.settings.alertBosses == true) then return end
     if not vignetteGUID or not SafeNotSecret(vignetteGUID) then return end
@@ -241,44 +290,6 @@ function addon:CheckVignetteForMountDrop(vignetteGUID, isRetry)
             end)
         end
         return
-    end
-
-    local npcID = SafeNotSecret(vInfo.objectGUID) and self:GetNPCIDFromGUID(vInfo.objectGUID) or nil
-    if not npcID and IsValidNpcName(vInfo.name) and self.NpcByRareName then
-        npcID = self.NpcByRareName[string.lower(vInfo.name)]
-    end
-    if not npcID then
-        if not isRetry then
-            C_Timer.After(0.35, function()
-                self:CheckVignetteForMountDrop(vignetteGUID, true)
-            end)
-        end
-        return
-    end
-
-    local mounts = self.MountsByNpc[npcID]
-    if not mounts then return end
-
-    -- Если этот конкретный рарник уже убит сегодня (КД до сброса), игнорируем его звезду на миникарте
-    local isLockedNow, lockQid = self:IsNpcLockedToday(npcID)
-    if isLockedNow then return end
-
-    self.RecentlySpottedUnlockedRares = self.RecentlySpottedUnlockedRares or {}
-    self.RecentlySpottedUnlockedRares[npcID] = GetTime()
-    if lockQid then
-        self.CompletedRareQuestsSnapshot = self.CompletedRareQuestsSnapshot or {}
-        self.CompletedRareQuestsSnapshot[lockQid] = false
-    end
-
-    local vName = IsValidNpcName(vInfo.name) and vInfo.name or nil
-    if vName then
-        self.KnownNpcNames = self.KnownNpcNames or {}
-        self.KnownNpcNames[npcID] = vName
-        self.NpcByRareName = self.NpcByRareName or {}
-        self.NpcByRareName[string.lower(vName)] = npcID
-    else
-        local rs = self.RareScannerNpcToMounts and self.RareScannerNpcToMounts[npcID]
-        vName = (self.KnownNpcNames and self.KnownNpcNames[npcID]) or (rs and rs.name) or "Rare NPC"
     end
 
     local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
@@ -305,12 +316,69 @@ function addon:CheckVignetteForMountDrop(vignetteGUID, isRetry)
         end
     end
 
+    local vID = SafeNotSecret(vInfo.vignetteID) and tonumber(vInfo.vignetteID) or nil
     local vAtlas = SafeNotSecret(vInfo.atlasName) and vInfo.atlasName or nil
+    local objGUID = SafeNotSecret(vInfo.objectGUID) and vInfo.objectGUID or nil
+    local isObjectTrigger = (type(objGUID) == "string" and string.sub(objGUID, 1, 11) == "GameObject-") or false
+
+    -- 4-ступенчатый детект рарника:
+    --   1. Прямой GUID NPC (Creature / Vehicle / Vignette)
+    --   2. Официальный Blizzard Vignette.db2 vignetteID (языконезависимо, ловит GameObject-призывалки вроде подсолнуха Волнуша!)
+    --   3. Совпадение по локализованному/английскому имени виньетки
+    --   4. Пространственный матч координат виньетки-триггера с известной точкой спавна рарника
+    local npcID = objGUID and self:GetNPCIDFromGUID(objGUID) or nil
+    if not npcID and vID and self.VignetteToNpcID then
+        npcID = self.VignetteToNpcID[vID]
+    end
+    if not npcID and IsValidNpcName(vInfo.name) and self.NpcByRareName then
+        npcID = self.NpcByRareName[string.lower(vInfo.name)]
+    end
+    if not npcID and mapID and liveX and liveY then
+        npcID = self:MatchRareNpcByVignetteCoords(mapID, liveX, liveY, vAtlas, isObjectTrigger)
+    end
+    if not npcID then
+        if not isRetry then
+            C_Timer.After(0.35, function()
+                self:CheckVignetteForMountDrop(vignetteGUID, true)
+            end)
+        end
+        return
+    end
+
+    local mounts = self.MountsByNpc[npcID]
+    if not mounts then return end
+
+    -- Если этот конкретный рарник уже убит сегодня (КД до сброса), игнорируем его звезду на миникарте
+    local isLockedNow, lockQid = self:IsNpcLockedToday(npcID)
+    if isLockedNow then return end
+
+    self.RecentlySpottedUnlockedRares = self.RecentlySpottedUnlockedRares or {}
+    self.RecentlySpottedUnlockedRares[npcID] = GetTime()
+    if lockQid then
+        self.CompletedRareQuestsSnapshot = self.CompletedRareQuestsSnapshot or {}
+        self.CompletedRareQuestsSnapshot[lockQid] = false
+    end
+
+    local vName = IsValidNpcName(vInfo.name) and vInfo.name or nil
+    if vName then
+        if not isObjectTrigger or not (self.KnownNpcNames and self.KnownNpcNames[npcID]) then
+            self.KnownNpcNames = self.KnownNpcNames or {}
+            self.KnownNpcNames[npcID] = vName
+        end
+        if not isObjectTrigger then
+            self.NpcByRareName = self.NpcByRareName or {}
+            self.NpcByRareName[string.lower(vName)] = npcID
+        end
+    else
+        local rs = self.RareScannerNpcToMounts and self.RareScannerNpcToMounts[npcID]
+        vName = (self.KnownNpcNames and self.KnownNpcNames[npcID]) or (rs and rs.name) or "Rare NPC"
+    end
+
     for _, mountID in ipairs(mounts) do
         if self:IsOpenWorldRareOrWorldBossMount(mountID, npcID, nil, vAtlas) and not self:IsMountRareLockedToday(mountID) then
             local _, _, _, _, _, _, _, _, _, _, isCollected = C_MountJournal.GetMountInfoByID(mountID)
             if not isCollected then
-                self:TriggerRareMountAlert(mountID, npcID, vName, false, mapID, liveX, liveY, nil, vAtlas)
+                self:TriggerRareMountAlert(mountID, npcID, vName, false, mapID, liveX, liveY, nil, vAtlas, isObjectTrigger)
                 break
             end
         end
@@ -506,7 +574,7 @@ function addon:EnableAutoTargetOverrideBinding(cleanName)
     end
 end
 
-function addon:UpdateAlertSecureTarget(npcName)
+function addon:UpdateAlertSecureTarget(npcName, suppressAutoWheel)
     local cleanName = (type(npcName) == "string") and npcName:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("%s*%b()", "") or ""
     if cleanName == "" or cleanName == "Rare NPC" or cleanName == "Неизвестно" or cleanName:find("^NPC #") then
         cleanName = ""
@@ -526,7 +594,7 @@ function addon:UpdateAlertSecureTarget(npcName)
     secureTargetBtn:SetAttribute("type2", "macro")
     secureTargetBtn:SetAttribute("macrotext2", "")
     SyncSecureAlertOverlay()
-    if cleanName ~= "" then
+    if cleanName ~= "" and not suppressAutoWheel then
         self:EnableAutoTargetOverrideBinding(cleanName)
     else
         self:ClearAutoTargetOverrideBinding()
@@ -584,7 +652,7 @@ alertFrame:SetScript("OnHide", function()
     end
 end)
 
-function addon:TriggerRareMountAlert(mountID, npcID, npcName, forceShow, mapID, liveX, liveY, unit, vignetteAtlasName)
+function addon:TriggerRareMountAlert(mountID, npcID, npcName, forceShow, mapID, liveX, liveY, unit, vignetteAtlasName, isObjectTrigger)
     if not forceShow then
         if not self.db or not self.db.settings then return end
         if not self:IsOpenWorldRareOrWorldBossMount(mountID, npcID, unit, vignetteAtlasName) then return end
@@ -620,6 +688,11 @@ function addon:TriggerRareMountAlert(mountID, npcID, npcName, forceShow, mapID, 
     local chanceStr = (dropInfo and dropInfo.chance) and string.format("1/%d | ", dropInfo.chance) or ""
 
     local displayNpcName = (npcID and npcID ~= 99999 and self:GetNpcDisplayName(npcID, npcName)) or npcName or "Rare NPC"
+    local headerNpcLabel = displayNpcName
+    if isObjectTrigger then
+        local summonTag = (L and L.ALERT_SUMMON_TAG) or "[Summon Object]"
+        headerNpcLabel = displayNpcName .. " |cff00ff96" .. summonTag .. "|r"
+    end
 
     alertFrame.alertMode = "RARE"
     alertFrame:SetBackdropBorderColor(1.0, 0.82, 0.0, 1.0)
@@ -631,10 +704,10 @@ function addon:TriggerRareMountAlert(mountID, npcID, npcName, forceShow, mapID, 
     alertFrame.alertNpcName = displayNpcName
 
     local clientTargetName = (npcID and self.KnownNpcNames and self.KnownNpcNames[npcID]) or npcName
-    self:UpdateAlertSecureTarget(clientTargetName)
+    self:UpdateAlertSecureTarget(clientTargetName, isObjectTrigger)
 
     alertIcon:SetTexture(icon or "Interface\\ICONS\\Ability_Mount_SpectralTiger")
-    alertHeader:SetText(string.format(L.ALERT_HEADER_NEARBY, displayNpcName))
+    alertHeader:SetText(string.format(L.ALERT_HEADER_NEARBY, headerNpcLabel))
     alertMountName:SetText(string.format(L.ALERT_NOT_COLLECTED, displayMountNames))
     alertStats:SetText(string.format(L.ALERT_STATS_LINE, attempts, chanceStr, pctText))
 
