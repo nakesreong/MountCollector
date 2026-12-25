@@ -12,7 +12,7 @@
 ## Notes-zhCN: åœ¨åéª‘è—å“ä¸­è¿½è¸ªç¨€æœ‰åéª‘ã€é¦–é¢†ã€ä»»åŠ¡é“¾è¿›åº¦ã€æˆå°±ã€å•†äººã€è´¦å·åˆ·å–æ¬¡æ•°ä»¥åŠå…¨çƒ/æœåŠ¡å™¨ç¨€æœ‰åº¦ã€‚
 ## Notes-zhTW: åœ¨åé¨Žæ”¶è—ä¸­è¿½è¹¤ç¨€æœ‰åé¨Žã€é¦–é ˜ã€ä»»å‹™éˆé€²åº¦ã€æˆå°±ã€å•†äººã€å¸³è™Ÿåˆ·å–æ¬¡æ•¸ä»¥åŠå…¨çƒ/ä¼ºæœå™¨ç¨€æœ‰åº¦ã€‚
 ## Author: Gemini (Tiger) | QA & Vision: Anya (5cr3am1ng5oul)
-## Version: 1.8.6
+## Version: 1.8.7
 ## SavedVariables: MountCollectorDB
 ## OptionalDeps: MountsRarity, Rarity, RareScanner, TomTom, ElvUI
 ## IconTexture: Interface\ICONS\inv_blacksmith_leystonehoofplates_orange
