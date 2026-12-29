@@ -1,23 +1,75 @@
-name: Release MountCollector to CurseForge & GitHub
+name: CI & Auto-Release (MountCollector)
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump mode (auto = honor manual bump above last tag, else patch++)"
+        required: true
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
+  validate-and-version:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    timeout-minutes: 5
+    if: >-
+      github.event_name != 'push' ||
+      startsWith(github.ref, 'refs/tags/') ||
+      (!startsWith(github.event.head_commit.message, 'chore(release):') &&
+       !contains(github.event.head_commit.message, '[skip ci]'))
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      reason: ${{ steps.release.outputs.reason }}
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Verify tagged commit is on origin/main
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Lua 5.1 syntax checker
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1
+
+      - name: Validate Lua syntax (luac5.1 -p)
+        run: |
+          set -e
+          find . -name "*.lua" -not -path "./.git/*" -not -path "./.ref_addons/*" -print0 | while IFS= read -r -d '' f; do
+            luac5.1 -p "$f"
+          done
+          echo "Lua 5.1 syntax check passed for all files."
+
+      - name: Validate TOC, .pkgmeta, error-handling hygiene & version alignment
+        run: python3 scripts/sync_version.py --check
+
+      - name: Verify manual tag is on origin/main and matches TOC version
+        id: manual_tag
         if: startsWith(github.ref, 'refs/tags/')
         run: |
           git fetch origin main
@@ -25,9 +77,94 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME ($GITHUB_SHA) is not merged into origin/main! Aborting CurseForge release."
             exit 1
           fi
+          python3 scripts/sync_version.py --verify-tag "$GITHUB_REF_NAME"
+          echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          echo "reason=manual-tag" >> "$GITHUB_OUTPUT"
+
+      - name: Auto-bump version & sync addon manifests
+        id: version
+        if: >-
+          success() &&
+          github.ref == 'refs/heads/main' &&
+          github.event_name != 'pull_request' &&
+          (github.event_name == 'workflow_dispatch' ||
+           (!contains(github.event.head_commit.message, '[skip release]') &&
+            !startsWith(github.event.head_commit.message, 'chore(db):')))
+        run: |
+          MODE="${{ github.event.inputs.bump || 'auto' }}"
+          case "$MODE" in
+            major) python3 scripts/sync_version.py --bump-major ;;
+            minor) python3 scripts/sync_version.py --bump-minor ;;
+            patch) python3 scripts/sync_version.py --bump-patch ;;
+            *)     python3 scripts/sync_version.py --auto-ci ;;
+          esac
+
+      - name: Re-verify Lua syntax & version alignment after bump
+        if: steps.version.outcome == 'success' && steps.version.outputs.tag != ''
+        run: |
+          set -e
+          find . -name "*.lua" -not -path "./.git/*" -not -path "./.ref_addons/*" -print0 | while IFS= read -r -d '' f; do
+            luac5.1 -p "$f"
+          done
+          python3 scripts/sync_version.py --check
+
+      - name: Commit bumped version & push immutable tag
+        id: release
+        if: >-
+          (steps.manual_tag.outcome == 'success' && steps.manual_tag.outputs.tag != '') ||
+          (steps.version.outcome == 'success' && steps.version.outputs.tag != '')
+        env:
+          MANUAL_TAG: ${{ steps.manual_tag.outputs.tag }}
+          BUMP_TAG: ${{ steps.version.outputs.tag }}
+          BUMP_VER: ${{ steps.version.outputs.version }}
+          BUMP_REASON: ${{ steps.version.outputs.reason }}
+        run: |
+          if [ -n "$MANUAL_TAG" ]; then
+            echo "tag=${MANUAL_TAG}" >> "$GITHUB_OUTPUT"
+            echo "version=${MANUAL_TAG#v}" >> "$GITHUB_OUTPUT"
+            echo "reason=manual-tag" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          TAG="$BUMP_TAG"
+          if git rev-parse "refs/tags/${TAG}" >/dev/null 2>&1 || git ls-remote --tags origin "refs/tags/${TAG}" | grep -q .; then
+            echo "::error::Tag ${TAG} already exists! Tags are immutable; refusing to overwrite."
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if [ -n "$(git status --porcelain)" ]; then
+            git add -u
+            git commit -m "chore(release): ${TAG} [skip ci]"
+            git push origin HEAD:main
+          fi
+
+          git tag -a "$TAG" -m "MountCollector ${TAG} (${BUMP_REASON})"
+          git push origin "$TAG"
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${BUMP_VER}" >> "$GITHUB_OUTPUT"
+          echo "reason=${BUMP_REASON}" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: validate-and-version
+    if: needs.validate-and-version.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout tagged release commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate-and-version.outputs.tag }}
+          fetch-depth: 0
 
       - name: Run BigWigsMods Packager (CurseForge & GitHub Releases)
         uses: BigWigsMods/packager@v2
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
           GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REF: refs/tags/${{ needs.validate-and-version.outputs.tag }}
+          GITHUB_REF_NAME: ${{ needs.validate-and-version.outputs.tag }}

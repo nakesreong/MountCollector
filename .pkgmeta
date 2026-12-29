@@ -1,4 +1,4 @@
-﻿package-as: MountCollector
+package-as: MountCollector
 enable-nolib-creation: no
 
 ignore:
@@ -9,19 +9,4 @@ ignore:
   - logo.png
   - logo.jpg
   - screenshot_mount_journal.jpg
-  - MountCollector-v1.1.0.zip
-  - MountCollector-v1.2.0.zip
-  - MountCollector-v1.4.0.zip
-  - MountCollector-v1.4.1.zip
-  - MountCollector_v1.4.0_CurseForge.zip
-  - MountCollector_v1.4.1_CurseForge.zip
-  - MountCollector-v1.4.2.zip
-  - MountCollector_v1.4.2_CurseForge.zip
-  - MountCollector_v1.8.2_CurseForge.zip
-  - MountCollector_v1.8.3_CurseForge.zip
-  - MountCollector_v1.8.4_CurseForge.zip
-  - MountCollector_v1.8.5_CurseForge.zip
-  - MountCollector_v1.8.6_CurseForge.zip
-  - MountCollector_v1.8.7_CurseForge.zip
-  - MountCollector_v1.8.8_CurseForge.zip
-
+  - "*.zip"

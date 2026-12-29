@@ -36,7 +36,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Libs/MountsRarity-2.0.lua
-          git commit -m "chore(db): update Armory mount rarity DB (MountsRarity-2.0 v${MINOR})"
+          git commit -m "chore(db): update Armory mount rarity DB (MountsRarity-2.0 v${MINOR}) [skip release]"
           git push origin HEAD:main
           if git show-ref --verify --quiet refs/remotes/origin/dev; then
             git checkout -B dev origin/dev
